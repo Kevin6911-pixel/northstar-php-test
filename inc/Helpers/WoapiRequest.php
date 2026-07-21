@@ -23,7 +23,7 @@ class WoapiRequest extends RemoteRequestAbstract
      */
     protected function processRequest($args, bool $logErrorToUI = true)
     {
-        $result = wp_remote_request($this->url, $args);
+        $result = $this->requestWithRetry($args);
 
         $response = $this->getResponse($result);
 

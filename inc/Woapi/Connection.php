@@ -43,7 +43,7 @@ class Connection {
      * @param int|null $timeout Request timeout in seconds; null keeps the
      *                          transport default (45s, see RemoteRequestAbstract).
      */
-    public function postData($siteId, $url, $tokenType, $northJson, $timeout = null ){
+    public function postData($siteId, $url, $tokenType, $northJson, $timeout = null, bool $retryTransient = false ){
         list($token, $url) = $this->getConfiguration($siteId, $url);
 
         return WoapiRequest::create()->post($url,[
@@ -51,7 +51,7 @@ class Connection {
           'token'     => $token,
           'tokenType' => $tokenType,
           'timeout'   => $timeout
-        ]);
+        ], $retryTransient);
     }
 
   public function especialPostData($siteId, $url, $tokenType, $northJson , $timeout = null ){

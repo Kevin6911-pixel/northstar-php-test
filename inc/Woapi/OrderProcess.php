@@ -442,7 +442,7 @@ class OrderProcess {
         CBSLogger::orders()->debug('Submitting order', ['payload' => json_decode($this->payload)]);
 
         $url = '/checks/' . ($checkId ? $checkId : self::CHECK_ID) . '/submit';
-        $response = (new Connection())->postData($this->siteId, $url, $this->tokenType, $this->payload);
+        $response = (new Connection())->postData($this->siteId, $url, $this->tokenType, $this->payload, null, true);
         CBSLogger::orders()->debug('Submit order response', ['response' => $response]);
         if ($response->Ok) {
             $this->checkId = $response->Data->CheckId;
