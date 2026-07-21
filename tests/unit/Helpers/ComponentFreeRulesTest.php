@@ -36,6 +36,11 @@ final class ComponentFreeRulesTest extends TestCase {
 			'FirstDefaultComponentsLevelsFree, not default' => [ false, [ 'FirstDefaultComponentsLevelsFree' => 2 ], 1, 1, false ],
 			'FreeAfter, position beyond threshold' => [ false, [ 'FreeAfter' => 2 ], 3, 1, true ],
 			'FreeAfter, position at threshold' => [ false, [ 'FreeAfter' => 2 ], 2, 1, false ],
+			'FreeEvery, third position is free' => [ false, [ 'FreeEvery' => 3 ], 3, 1, true ],
+			'FreeEvery, first position is not free' => [ false, [ 'FreeEvery' => 3 ], 1, 1, false ],
+			'FreeEvery, sixth position is free' => [ false, [ 'FreeEvery' => 3 ], 6, 1, true ],
+			'FreeEvery of zero is a no-op' => [ false, [ 'FreeEvery' => 0 ], 3, 1, false ],
+			'FreeEvery absent, position 3 is not free' => [ false, [], 3, 1, false ],
 		];
 	}
 
@@ -106,5 +111,58 @@ final class ComponentFreeRulesTest extends TestCase {
 		$free = ComponentFreeRules::computeFreeInstanceKeys( $ordered, $rules );
 
 		$this->assertSame( [ 'A:1', 'A:2', 'A:3', 'A:4', 'A:5' ], $free );
+	}
+
+	public function test_compute_free_instance_keys_free_every_third_across_component_ids(): void {
+		$ordered = [
+			[ 'componentId' => 'A', 'categoryId' => 'cat1', 'ruleId' => 'R1', 'isDefault' => false, 'quantity' => 1 ],
+			[ 'componentId' => 'B', 'categoryId' => 'cat1', 'ruleId' => 'R1', 'isDefault' => false, 'quantity' => 1 ],
+			[ 'componentId' => 'C', 'categoryId' => 'cat1', 'ruleId' => 'R1', 'isDefault' => false, 'quantity' => 1 ],
+			[ 'componentId' => 'D', 'categoryId' => 'cat1', 'ruleId' => 'R1', 'isDefault' => false, 'quantity' => 1 ],
+			[ 'componentId' => 'E', 'categoryId' => 'cat1', 'ruleId' => 'R1', 'isDefault' => false, 'quantity' => 1 ],
+		];
+		$rules = [ 'R1' => [ 'FreeEvery' => 3 ] ];
+
+		$free = ComponentFreeRules::computeFreeInstanceKeys( $ordered, $rules );
+
+		// FreeEvery=3 frees position 3 (3 % 3 == 0); positions 1,2,4,5 are paid.
+		$this->assertSame( [ 'C:1' ], $free );
+	}
+
+	public function test_compute_free_instance_keys_free_every_counts_instances_of_one_component(): void {
+		$ordered = [
+			[ 'componentId' => 'A', 'categoryId' => 'cat1', 'ruleId' => 'R1', 'isDefault' => false, 'quantity' => 6 ],
+		];
+		$rules = [ 'R1' => [ 'FreeEvery' => 3 ] ];
+
+		$free = ComponentFreeRules::computeFreeInstanceKeys( $ordered, $rules );
+
+		// A single component with quantity 6: positions 3 and 6 are free.
+		$this->assertSame( [ 'A:3', 'A:6' ], $free );
+	}
+
+	public function test_compute_free_instance_keys_free_every_combines_with_free_up_to(): void {
+		$ordered = [
+			[ 'componentId' => 'A', 'categoryId' => 'cat1', 'ruleId' => 'R1', 'isDefault' => false, 'quantity' => 5 ],
+		];
+		$rules = [ 'R1' => [ 'FreeUpTo' => 2, 'FreeEvery' => 3 ] ];
+
+		$free = ComponentFreeRules::computeFreeInstanceKeys( $ordered, $rules );
+
+		// FreeUpTo frees positions 1-2; FreeEvery frees position 3 (3 % 3 == 0).
+		// Positions 4-5 stay paid. Union, each instance counted once.
+		$this->assertSame( [ 'A:1', 'A:2', 'A:3' ], $free );
+	}
+
+	public function test_compute_free_instance_keys_free_every_zero_is_a_no_op(): void {
+		$ordered = [
+			[ 'componentId' => 'A', 'categoryId' => 'cat1', 'ruleId' => 'R1', 'isDefault' => false, 'quantity' => 4 ],
+		];
+		$rules = [ 'R1' => [ 'FreeEvery' => 0 ] ];
+
+		$free = ComponentFreeRules::computeFreeInstanceKeys( $ordered, $rules );
+
+		// FreeEvery of 0 must free nothing.
+		$this->assertSame( [], $free );
 	}
 }
