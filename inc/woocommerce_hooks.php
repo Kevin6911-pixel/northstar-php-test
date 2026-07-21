@@ -13,6 +13,7 @@ use CBSNorthStar\Dto\PaymentDTO;
 use CBSNorthStar\Dto\OrderWithPaymentDto;
 use CBSNorthStar\Order\Check;
 use CBSNorthstar\Woapi\OrderProcess;
+use CBSNorthStar\Order\CbsOrderMeta;
 use CBSNorthStar\Models\Cart;
 use CBSNorthStar\Views\CartBlock;
 use CBSNorthStar\Views\MembershipField;
@@ -1778,9 +1779,12 @@ function cbsCheckOrder($orderId)
         if ($responseQR) {
             CBSLogger::orders()->info('itemsleft sent');
         }
-        update_post_meta($orderId, 'cbs_orderid', esc_attr(htmlspecialchars($_COOKIE['checkid'])));
-        update_post_meta($orderId, 'cbs_siteid', esc_attr(htmlspecialchars($_COOKIE['siteid'])));
-        update_post_meta($orderId, 'cbs_checknumber', esc_attr(htmlspecialchars($_COOKIE['checknumber'])));
+        CbsOrderMeta::saveSubmission(
+            $orderId,
+            $_COOKIE['checkid'],
+            $_COOKIE['siteid'],
+            $_COOKIE['checknumber']
+        );
     }
     } finally {
         cbsReleaseOrderSubmitLock((int) $orderId);

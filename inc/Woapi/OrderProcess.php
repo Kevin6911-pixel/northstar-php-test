@@ -18,6 +18,7 @@ use CBSNorthStar\Helpers\MenuItemActiveWindow;
 use CBSNorthStar\Services\LoyaltyService;
 use CBSNorthStar\Dto\GratuitiesDto;
 use CBSNorthStar\Logger\CBSLogger;
+use CBSNorthStar\Order\CbsOrderMeta;
 
 
 class OrderProcess {
@@ -446,18 +447,12 @@ class OrderProcess {
         if ($response->Ok) {
             $this->checkId = $response->Data->CheckId;
             $this->checkNumber = $response->Data->CheckNumber;
-            update_post_meta(
+            CbsOrderMeta::saveSubmission(
                 $this->orderId,
-                'cbs_orderid',
-                esc_attr(htmlspecialchars($response->Data->CheckId)));
-            update_post_meta(
-                $this->orderId,
-                'cbs_siteid',
-                esc_attr(htmlspecialchars($this->siteId)));
-            update_post_meta(
-                $this->orderId,
-                'cbs_checknumber',
-                esc_attr(htmlspecialchars($response->Data->CheckNumber)));
+                $response->Data->CheckId,
+                $this->siteId,
+                $response->Data->CheckNumber
+            );
         } else {
             $this->sendMailError(self::ERROR_SUBMIT_TYPE);
         }
@@ -483,18 +478,12 @@ class OrderProcess {
         if ($responsePayment->Ok) {
             $this->checkId = $responsePayment->Data->CheckId;
             $this->checkNumber = $responsePayment->Data->CheckNumber;
-            update_post_meta(
+            CbsOrderMeta::saveSubmission(
                 $this->orderId,
-                'cbs_orderid',
-                esc_attr(htmlspecialchars($responsePayment->Data->CheckId)));
-            update_post_meta(
-                $this->orderId,
-                'cbs_siteid',
-                esc_attr(htmlspecialchars($this->siteId)));
-            update_post_meta(
-                $this->orderId,
-                'cbs_checknumber',
-                esc_attr(htmlspecialchars($responsePayment->Data->CheckNumber)));
+                $responsePayment->Data->CheckId,
+                $this->siteId,
+                $responsePayment->Data->CheckNumber
+            );
         } else {
             $this->sendMailError(self::ERROR_PAYMENT_TYPE);
         }
@@ -512,10 +501,10 @@ class OrderProcess {
         $url = '/checks/' . ($checkNumber ?? $this->checkNumber) . '/finalizebynumber';
         $response = (new Connection())->postData($this->siteId, $url, $this->tokenType, "{}");
         if ($response->Ok) {
-            update_post_meta(
+            CbsOrderMeta::saveFinalized(
                 $this->orderId,
-                'cbs_orderFinalized',
-                esc_attr(htmlspecialchars($response->Data->CheckId)));
+                $response->Data->CheckId
+            );
         }
         return $response;
     }

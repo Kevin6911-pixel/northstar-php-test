@@ -40,6 +40,17 @@ if ( file_exists( dirname(__FILE__) . '/vendor/autoload.php' ) ) {
     require_once dirname(__FILE__) . '/vendor/autoload.php' ;
 }
 
+// -------------------------------------------------------------------------
+// WooCommerce HPOS (High-Performance Order Storage) compatibility
+// CBS order meta is written/read via the WC_Order CRUD API (see
+// CBSNorthStar\Order\CbsOrderMeta), so declare the plugin HPOS-compatible.
+// -------------------------------------------------------------------------
+add_action( 'before_woocommerce_init', function () {
+    if ( class_exists( \Automattic\WooCommerce\Utilities\FeaturesUtil::class ) ) {
+        \Automattic\WooCommerce\Utilities\FeaturesUtil::declare_compatibility( 'custom_order_tables', __FILE__, true );
+    }
+} );
+
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
     \WP_CLI::add_command( 'northstar fix-orphan-categories', 'CBSNorthStar\Cli\FixOrphanCategoriesCommand' );
     \WP_CLI::add_command( 'northstar fix-category-id-duplicates', 'CBSNorthStar\Cli\FixCategoryIdDuplicatesCommand' );
