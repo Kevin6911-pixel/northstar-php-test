@@ -1,0 +1,13 @@
+# Dependencias de Composer (se restauran con `composer install`)
+/vendor/
+
+# Cachés de PHPUnit
+/.phpunit.cache/
+/.phpunit.result.cache
+
+# Dependencias de Node (se restauran con `npm install`)
+/node_modules/
+
+# Basura del SO
+.DS_Store
+Thumbs.db
