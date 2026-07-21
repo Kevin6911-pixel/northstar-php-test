@@ -62,4 +62,30 @@ Added a bounded inline retry that `submitOrder()` opts into, implemented at the 
 Tests: `tests/unit/Helpers/WoapiRequestRetryTest.php` — `OK (6 tests)`, faking `wp_remote_request` to cover the classifier (connection error and 503 retry; timeout, 500, 200 do not) and the loop (retry-then-succeed, no-retry-on-timeout, give-up-at-ceiling, no-retry-when-not-opted-in).
 
 ## Task 4 — Production-readiness review
-_(to be completed)_
+
+Five most significant issues in the reviewed files, ranked by risk.
+
+### 1. SQL injection in `inc/Set_sessions_for_site.php` (critical)
+Several queries interpolate request-controlled input straight into SQL with no `$wpdb->prepare()`. The clearest is `get_paylater()` (line 86): `... where siteid='".$_COOKIE['siteid']."'`, using an attacker-controlled cookie verbatim. Same pattern in `getSiteName()` (l.25), `get_site_details()` (l.77) and `get_instance_url()` (l.69). Note `set_site_id()` runs `sanitize_text_field()`, which does NOT stop SQL injection — it strips tags/whitespace but leaves quotes intact.
+- *Exploitation:* a kiosk/OLO shopper edits their `siteid` cookie to `x' UNION SELECT token, instance FROM cbs_configure_details -- `. That returns the POS API token (the credential the site uses to authenticate to the register), giving full DB read and credential/PII exfiltration; a destructive payload could drop tables.
+- *Fix:* use parameterized queries everywhere — `$wpdb->get_results($wpdb->prepare("... WHERE siteid = %s", $siteId))`. The placeholder forces the value to be treated as data, never SQL. `set_location()`/`set_area()` (l.41/44) additionally read `$_GET` with no `isset`/sanitization and should be guarded and sanitized too.
+
+### 2. Order↔POS metadata sourced from cookies in `inc/woocommerce_hooks.php` (high)
+The order-completion fallback writes the order's POS identifiers (`cbs_orderid`, `cbs_siteid`, `cbs_checknumber`) from `$_COOKIE['checkid']`/`['siteid']`/`['checknumber']`, not from the authoritative POS response. The client controls which check is bound to their order.
+- *Exploitation:* an attacker sets their `checknumber` cookie to a check already paid by someone else, binding that payment to their own order — the kitchen fulfils food they never paid for — or poisons the order/POS linkage to cause reconciliation chaos.
+- *Fix:* derive these values only from the authoritative API response (as `submitOrder()` does), never from client cookies. Treat cookies as untrusted and validate server-side against the actual submission.
+
+### 3. `display_errors` enabled in production in `northstaronlineordering.php` (medium-high)
+Lines 10-11 set `error_reporting(E_ALL)` and `ini_set('display_errors', 1)` at the top; line 55 lowers `error_reporting(1)` but leaves `display_errors` on. Separately, the `ABSPATH` direct-access guard (l.50-53) sits AFTER several `include`s, so it runs too late to prevent anything.
+- *Exploitation:* any PHP notice/warning/fatal renders on the customer-facing (kiosk) screen — server paths, SQL fragments, and any secrets that appear in error messages — handing an attacker a map of the internals; on a physical kiosk, bystanders see it too.
+- *Fix:* never enable `display_errors` in production; set `log_errors` on and `display_errors` off, and gate any debug output behind `WP_DEBUG`. Move the `ABSPATH` guard to the very top of the file, before any includes.
+
+### 4. Unsanitized cookie written to logs in `inc/Helpers/WoapiRequest.php` (medium)
+In the error path, the ELK payload includes `'siteId' => $_COOKIE['siteid']` (l.48) raw — no `isset`, no sanitization. Two problems: log forging / stored XSS in the admin log viewer if the value is rendered unescaped; and an undefined-index notice when the cookie is absent — inside the error handler itself, so one failure spawns another and can mask the original.
+- *Exploitation:* the attacker puts HTML/`<script>` (or newlines) in their `siteid` cookie; on any API error (frequent on flaky networks) it is logged verbatim, injecting script that executes when an admin opens the log viewer.
+- *Fix:* sanitize/validate the cookie before logging (`isset` guard + `sanitize_text_field`), and escape on render in the log viewer.
+
+### 5. WordPress bootstrapped from an autoloaded class in `inc/Woapi/Connection.php` (medium)
+Lines 8-16 compute `$root = dirname(__FILE__) . "/../../../../../"` and `require_once` `wp-load.php`/`wp-config.php` at file scope, inside a PSR-4-autoloaded class file. The relative path is fragile (breaks on a different install depth or symlink), the file has no `ABSPATH` guard, and an autoloaded class should have no side effects like loading WordPress.
+- *Exploitation:* a deploy change (relocation/symlink) silently breaks the path, so every POS connection fails and no order reaches the kitchen; and a direct HTTP hit on `inc/Woapi/Connection.php` boots all of WordPress outside normal routing/security.
+- *Fix:* remove the bootstrap from the class entirely (the plugin already runs inside WordPress) and add an `ABSPATH` guard at the top of the file. Never `require` `wp-load` from a library class.
